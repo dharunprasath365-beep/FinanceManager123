@@ -1,0 +1,60 @@
+name: financemanager
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-financemanager}
+      POSTGRES_USER: ${POSTGRES_USER:-financemanager}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-financemanager_dev_only}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-financemanager} -d ${POSTGRES_DB:-financemanager}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://financemanager:financemanager_dev_only@postgres:5432/financemanager}
+      STORAGE_ROOT: /app/private-storage
+      FACE_MATCH_PROVIDER: ${FACE_MATCH_PROVIDER:-local-cpu}
+      FACE_MATCH_MODEL_DIR: /app/models
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - private-storage:/app/private-storage
+    ports:
+      - "8000:8000"
+    command: >
+      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        BACKEND_URL: ${BACKEND_URL:-http://backend:8000}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+
+volumes:
+  pgdata:
+  private-storage:

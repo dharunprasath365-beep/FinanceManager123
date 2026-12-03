@@ -1,0 +1,1 @@
+"""FinanceManager backend test suite."""
