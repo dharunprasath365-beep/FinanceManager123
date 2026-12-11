@@ -154,14 +154,23 @@ For Docker, run it inside the backend container:
 
 ## 5. Business rules and configurable policies
 
-These decisions affect financial correctness. They are documented here and will be
-implemented as configuration rather than hidden assumptions. **Please confirm or
-correct them before Stage 5/6 is finalised.**
+These decisions affect financial correctness. They are documented here so they can be
+confirmed or corrected. Most are implemented as configurable policies.
 
-1. **Interest methods:** both flat and reducing-balance will be supported and
-   selected per scheme. Default: flat, `interest = principal × rate × weeks / 100`
-   (rate is per week). Rounding: amounts stored as `NUMERIC(18,2)`; the final
-   installment absorbs rounding residue so the total is exact.
+> **DECISION REQUIRED BEFORE PRODUCTION USE — interest basis.**
+> The current `weekly_interest_rate` field means **percent per week**:
+> `flat: interest = principal × rate% × weeks`. On that basis, 10% on ₹20,000 for
+> 10 weeks produces ₹20,000 interest. The decision recorded in the project brief was
+> **flat, annual** interest (`principal × rate% × weeks / 52`), which differs by ~52×.
+> The engine has deliberately NOT been changed without confirmation, because doing so
+> would alter financial results. Confirm the intended basis and then migrate the rate
+> field/semantics (engine, schemas, migration, forms and tests) **before any real
+> disbursement**.
+
+1. **Interest methods:** flat and reducing-balance are supported and selected per
+   scheme. Implemented default: flat, `interest = principal × rate × weeks / 100`
+   (rate is per week — see the decision note above). Rounding: `NUMERIC(18,2)`; the
+   final installment absorbs rounding residue so totals are exact.
 2. **Payment allocation:** default policy is *oldest outstanding installment
    first*. Excess becomes a recorded advance balance. Policy will be configurable
    (`oldest_first`, `current_first`, `future_allocate`, `manual`).
@@ -204,15 +213,13 @@ correct them before Stage 5/6 is finalised.**
 - **Honest remaining (optional, not claimed):** late-fee application, KYC-gated origination, group photos, final en/ta sweep of pre-existing hardcoded strings, multi-worker Redis rate limiting.
 
 ### Stage 7 details
-- **Dashboard (`GET /dashboard?as_of=�`, `dashboard_service`)** � **all figures derived from real records, no fabrication:** customers total/active/archived/`kyc_verified`; groups total + active members; schemes total/active; loans active/closed + `total_principal`/`total_interest`/`total_payable`/`amount_paid`/`outstanding`/`advance_balance` (money 2-dp strings); collections `total_collected`(payments)/`total_advances`/`payment_count`/`transaction_count`; `overdue.count`+`amount` (`outstanding>0`, `due_date<as_of`, not waived); `as_of`. 
+- **Dashboard (`GET /dashboard?as_of=…`, `dashboard_service`)** … **all figures derived from real records, no fabrication:** customers total/active/archived/`kyc_verified`; groups total + active members; schemes total/active; loans active/closed + `total_principal`/`total_interest`/`total_payable`/`amount_paid`/`outstanding`/`advance_balance` (money 2-dp strings); collections `total_collected`(payments)/`total_advances`/`payment_count`/`transaction_count`; `overdue.count`+`amount` (`outstanding>0`, `due_date<as_of`, not waived); `as_of`. 
 - **Aggregate population (no more `null`):** `CustomerSummary.active_loan_count`+`outstanding_amount`; `GroupSummary.active_loan_count`+`outstanding_amount`.
 - **Reports (`report_service`, money strings, no floats):** `GET /reports/loan-portfolio`, `/reports/collections?start&end`, `/reports/overdue?as_of`, `/reports/customers/{id}/loans`, `format=json|pdf|excel`.
 - **PDF/XLSX export (`export_service`, openpyxl + reportlab added to requirements):** real `application/pdf` (`%PDF`) + `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` (`PK`), `Content-Disposition` attachment; **no floats in cells** (defensive raise); title header; repeat table header.
-- **Frontend:** real **Dashboard** (4 KPIs + loans/collections/overdue/customers/groups sections; empty `�`, honest loading/error) + **`/reports`** (loan portfolio / collections w/ period / overdue; JSON table; **Export Excel/PDF** links); `dashboardApi`, `reportsApi`, `types/reports.ts`; `reports.*` + dashboard `*Section`/`*Count`/etc en+ta.
+- **Frontend:** real **Dashboard** (4 KPIs + loans/collections/overdue/customers/groups sections; empty `…`, honest loading/error) + **`/reports`** (loan portfolio / collections w/ period / overdue; JSON table; **Export Excel/PDF** links); `dashboardApi`, `reportsApi`, `types/reports.ts`; `reports.*` + dashboard `*Section`/`*Count`/etc en+ta.
 - **i18n:** English + Tamil (`next-intl`, `NEXT_LOCALE`); my added namespaces (`groups`,`loanSchemes`,`loans`,`collections`,`transactions`,`reports`, dashboard additions) have **en/ta key parity** + valid JSON. (Pre-existing hardcoded English strings on some earlier pages are a known gap, not new fabricated data.)
 - **Verification:** backend **80 passed** (+`test_dashboard_reports.py`: empty-zero, real figures, overdue, customer/group population, portfolio json/pdf/excel `%PDF`/`PK`, collections period + export, no-floats), **Ruff clean**; frontend typecheck, **8 Vitest**, `next build` clean (`/dashboard`,`/reports`); en/ta valid.
-- **Not yet implemented (Stage 8):** end-to-end tests, security review, backup/restore, further en/ta sweep of pre-existing hardcoded strings, group photos, KYC-gated origination, `overdue` persisted status, `adjustment`/`reversal` endpoints, late fees.
-
 ### Stage 6 details
 - **Immutable ledger:** `transactions` (`TXN-000001…`, append-only; type `payment`/`advance`/`advance_applied`/`adjustment`/`reversal`; `customer_id`,`loan_id`,`group_id`,`amount NUMERIC(18,2)`,`payment_date`,`reference`,`notes`,`created_by`,`created_at`) + `allocations` (transaction→installment, amount; `RESTRICT`, no update/delete). Corrections = new `adjustment`/`reversal`, never mutation. Migration `0006_transactions` (after `0005`); also `loans.advance_balance NUMERIC(18,2)`.
 - **Transaction-based balances:** installment `paid_amount`/`outstanding_amount` + `status`, loan `amount_paid`/`outstanding_amount`/`advance_balance`/`status`, are **recomputed from paid allocations**; `outstanding = total_payable - amount_paid` (floored 0); loan `active`→`closed` when `outstanding<=0`; money `Decimal`, no floats; money-as-strings.
@@ -292,6 +299,7 @@ key makes every document/photo undecryptable. Verify a KYC document preview afte
 
 ## 8. Remaining tasks
 
-All 8 stages are complete. Optional future work: late-fee application, KYC-gated
-origination, group photos, final en/ta sweep of pre-existing hardcoded strings,
-Redis-backed multi-worker rate limiting, automated restore drills.
+All 8 stages are functionally complete and verified. **Blocking before real use:**
+confirm the interest-basis decision in §5. Optional future work: late-fee application,
+KYC-gated origination, group photos, final en/ta sweep of pre-existing hardcoded
+strings, Redis-backed multi-worker rate limiting, automated restore drills.

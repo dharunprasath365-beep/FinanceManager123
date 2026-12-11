@@ -20,5 +20,5 @@ COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=5 \
-  CMD node -e "require('http').get('http://localhost:3000/',r=>process.exit(r.statusCode<500?0:1)).on('error',()=>process.exit(1))"
+  CMD node -e "const dns=require('dns'),os=require('os'),http=require('http');dns.lookup(os.hostname(),(e,address)=>{if(e)process.exit(1);http.get('http://'+address+':3000/',r=>process.exit(r.statusCode<500?0:1)).on('error',()=>process.exit(1))})"
 CMD ["node", "server.js"]
