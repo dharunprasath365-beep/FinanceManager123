@@ -297,7 +297,127 @@ key makes every document/photo undecryptable. Verify a KYC document preview afte
 
 ---
 
-## 8. Remaining tasks
+---
+
+## 8. Free internet deployment (Oracle Always Free + Cloudflare Tunnel)
+
+**Recommended no-monthly-cost setup:** one Oracle Cloud **Always Free Ampere (ARM)** VM
+runs *all three* services via `docker-compose.prod.yml`, with persistent Docker volumes
+for PostgreSQL and encrypted KYC files. **Cloudflare Tunnel** provides HTTPS and a public
+hostname with **no inbound ports** on the VM. The browser calls the frontend's own domain;
+Next.js proxies `/api/v1` server-side to the backend, so session cookies stay same-site.
+
+- Cost: **₹0/month within vendor free tiers**. Oracle signup requires a card but charges
+  nothing while you stay inside **Always Free** limits — **verify current terms** before
+  committing (free tiers change). **A domain on Cloudflare is required for a stable HTTPS hostname** — domains usually cost a small amount per year, so “no monthly cost” assumes you already own one. For a throwaway test you can use a temporary `trycloudflare.com` URL instead (it changes on restart).
+- Security: database/backend ports are **not published**; only Cloudflare reaches the VM.
+  Use exact `CORS_ORIGINS` (never `*`), `COOKIE_SECURE=true`, strong generated secrets.
+
+### 1. VM (once)
+Sign up → *Create an Ampere A1 instance* (Ubuntu 24.04 ARM) in an Always Free region.
+Attach a public IPv4 (needed to pull images; tunnel needs **no** incoming ports).
+Restrict SSH ingress to your own IP only.
+
+### 2. Install + get the code
+```bash
+ssh ubuntu@<vm-ip>
+curl -fsSL https://get.docker.com | sh
+sudo usermod -aG docker $USER && newgrp docker
+sudo apt install -y git
+git clone <your-private-repo-url> ~/FinanceManager   # or upload the folder
+cd ~/FinanceManager
+```
+
+### 3. Secrets (on the VM, never in Git)
+```bash
+python3 -c "import secrets; print(secrets.token_urlsafe(48))"          # SECRET_KEY
+python3 -c "import os,base64; print(base64.b64encode(os.urandom(32)).decode())"  # DATA_ENCRYPTION_KEY
+python3 -c "import secrets; print(secrets.token_urlsafe(32))"          # POSTGRES_PASSWORD
+cp .env.production.example .env
+chmod 600 .env
+nano .env
+```
+Set: the same strong password in `POSTGRES_PASSWORD` **and** `DATABASE_URL`,
+`SECRET_KEY`, `DATA_ENCRYPTION_KEY` (exact base64 of 32 bytes),
+`CORS_ORIGINS=https://finance.example.com` (your exact hostname),
+`COOKIE_SECURE=true`, and `CLOUDFLARE_TUNNEL_TOKEN` from step 4.
+
+**Back up `DATA_ENCRYPTION_KEY` separately.** Losing it makes every stored document
+and photo permanently unreadable by design.
+
+### 4. Cloudflare Tunnel (free HTTPS)
+Add your domain to Cloudflare (free plan) → **Zero Trust → Networks →
+Tunnels → Create a tunnel → Docker** → copy the token into `.env`. Add a **Public
+Hostname**: `finance.example.com` → Service **HTTP** `frontend:3000`.
+
+### 5. Start
+```bash
+docker compose -f docker-compose.prod.yml --profile tunnel up -d --build
+docker compose -f docker-compose.prod.yml ps
+```
+The frontend image bakes `BACKEND_URL=http://backend:8000` into its server-side rewrite;
+the browser never talks to the backend directly.
+
+### 6. Create the single administrator (once)
+```bash
+docker compose -f docker-compose.prod.yml exec backend \
+  python -m app.cli create-admin --username admin \
+  --email admin@example.invalid --password '<strong-password>'
+```
+The CLI refuses to run twice. Then visit `https://finance.example.com/login`.
+Health probe: `curl -fsS https://finance.example.com/api/v1/health`.
+
+### 7. Backup / restore / updates
+Use §7 with the production service names:
+```bash
+docker compose -f docker-compose.prod.yml exec -T postgres \
+  pg_dump -U financemanager financemanager > backup/db-\$(date +%F).dump
+docker run --rm -v financemanager_private-storage:/data -v "\$PWD/backup:/backup" \
+  alpine tar -czf /backup/private-\$(date +%F).tar.gz -C /data .
+# update
+git pull && docker compose -f docker-compose.prod.yml --profile tunnel up -d --build
+```
+**Never change `DATA_ENCRYPTION_KEY`** after documents exist (rotation needs a
+re-encryption migration). Restore with the exact key used at backup time.
+
+### Demo-ready live link (for a customer walkthrough)
+After step 6 above, seed clearly-labelled **synthetic** records (real Decimal-calculated
+figures, **no invented KYC scores**) so the customer sees a populated app:
+
+```bash
+docker compose -f docker-compose.prod.yml exec -e DEMO_ADMIN_PASSWORD='<strong-demo-password>' \
+  backend python -m scripts.seed_demo
+```
+The command prints the demo username/password once. Records are prefixed `DEMO` and
+noted `SYNTHETIC DEMO RECORD — not a real customer`; delete them (or recreate the VM)
+after the presentation. **Never reuse the demo password in production.**
+
+Suggested 5-minute walkthrough:
+1. Login at `https://<your-domain>/login` with the demo credentials.
+2. **Dashboard** — totals are computed from PostgreSQL, not hardcoded.
+3. **Customers → DEMO Customer A** — profile, KYC status `not started` (no fake score).
+4. **Groups → DEMO Weekly Group** — membership + group loan totals.
+5. **Loan schemes → DEMO Flat 1%/week** — flat method, 1%/week, `oldest_first`.
+6. **Loans → DEMO loan** — principal ₹10,000, 10 weekly instalments, interest/EMI from the real engine; open **Schedule**.
+7. **Collections** — record a small payment; watch instalment/loan balances recalculate.
+8. **Ledger** — immutable payment records; **Reports** — portfolio + PDF/Excel export.
+9. Explain business rules in §5 (allocation policy, advances, no late fees, manual KYC).
+
+**Honest caveat:** a browser-temporary tunnel from a developer machine is not a reliable
+customer link — tunnels are blocked here and die with the process. Use your own always-on
+Oracle VM for the live URL.
+
+### 8. Operational cautions
+- "Free" = within vendor limits; Keep the VM active and monitor Oracle usage alerts.
+- Do **not** publish ports 3000/8000/5432; reach the app only through the tunnel.
+- In-memory rate limiting is fine for this **single-worker** VM; swap to Redis if you
+  ever scale to multiple workers.
+- This is financial data: test the restore drill, restrict who has SSH and the admin
+  password, and keep the VM patched.
+
+---
+
+## 9. Remaining tasks
 
 All 8 stages are functionally complete and verified. **Blocking before real use:**
 confirm the interest-basis decision in §5. Optional future work: late-fee application,

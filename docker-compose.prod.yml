@@ -1,0 +1,73 @@
+# Production deployment for a single Oracle Cloud Always Free ARM VM.
+# Frontend + backend + PostgreSQL run on one private Docker network;
+# encrypted private files persist in the `private-storage` volume.
+# HTTPS is provided by the optional cloudflared tunnel profile (no open ports).
+#
+#   docker compose -f docker-compose.prod.yml --profile tunnel up -d --build
+
+name: financemanager
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # deliberately NO host port: the database is only reachable on the private network
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:?set ENVIRONMENT=production in .env}
+      DEBUG: ${DEBUG:-false}
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?set DATA_ENCRYPTION_KEY in .env}
+      DATA_ENCRYPTION_KEY_VERSION: ${DATA_ENCRYPTION_KEY_VERSION:-1}
+      DATA_ENCRYPTION_KEYS: ${DATA_ENCRYPTION_KEYS:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:?set exact public https origin in .env}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
+      STORAGE_ROOT: /app/private-storage
+      FACE_MATCH_PROVIDER: ${FACE_MATCH_PROVIDER:-local-cpu}
+      FACE_MATCH_MODEL_DIR: /app/models
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - private-storage:/app/private-storage
+    # no host port: reached through the frontend's same-origin /api/v1 rewrite
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # baked at build time into Next.js server-side rewrites
+        BACKEND_URL: ${BACKEND_URL:-http://backend:8000}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    # no host port: cloudflared routes the public hostname to http://frontend:3000
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    profiles: ["tunnel"]
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN in .env}
+    depends_on:
+      - frontend
+
+volumes:
+  pgdata:
+  private-storage:
