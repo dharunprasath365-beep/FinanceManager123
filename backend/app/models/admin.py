@@ -1,12 +1,11 @@
 """Administrator and session ORM models.
 
-Only one administrator account is expected in a deployment. There is no public
-administrator registration endpoint; accounts are created by the bootstrap CLI.
+The registration marker enforces the one-time first-administrator setup.
 """
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, false, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -15,12 +14,24 @@ from app.models.mixins import UUIDPrimaryKeyMixin
 
 class Admin(UUIDPrimaryKeyMixin, Base):
     __tablename__ = "admins"
+    __table_args__ = (
+        Index(
+            "uq_admins_registration_claimed",
+            "registration_claimed",
+            unique=True,
+            postgresql_where=text("registration_claimed IS TRUE"),
+            sqlite_where=text("registration_claimed = 1"),
+        ),
+    )
 
     username: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     full_name: Mapped[str] = mapped_column(String(255))
     password_hash: Mapped[str] = mapped_column(String(255))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    registration_claimed: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
     failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     password_changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

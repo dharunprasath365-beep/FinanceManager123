@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -76,6 +77,11 @@ export default function LoginPage() {
                 {isLoggingIn ? common("loading") : t("signIn")}
               </Button>
             </form>
+            <p className="mt-4 text-center text-sm">
+              <Link className="text-primary underline-offset-4 hover:underline" href="/register">
+                {t("firstAdminSetup")}
+              </Link>
+            </p>
           </CardContent>
         </Card>
       </div>

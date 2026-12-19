@@ -113,6 +113,13 @@ export interface LoginPayload {
   password: string;
 }
 
+export interface FirstAdminRegistrationPayload {
+  username: string;
+  email: string;
+  full_name: string;
+  password: string;
+}
+
 export interface LoginResult {
   admin: AdminUser;
   csrf_token: string;
@@ -125,6 +132,10 @@ export const systemApi = {
 
 export const authApi = {
   me: () => apiRequest<AdminUser>("/auth/me"),
+  registrationStatus: () =>
+    apiRequest<{ available: boolean }>("/auth/registration-status"),
+  registerFirstAdmin: (payload: FirstAdminRegistrationPayload) =>
+    apiRequest<AdminUser>("/auth/register", { method: "POST", body: payload }),
   login: (payload: LoginPayload) =>
     apiRequest<LoginResult>("/auth/login", { method: "POST", body: payload }),
   logout: () => apiRequest<void>("/auth/logout", { method: "POST" }),

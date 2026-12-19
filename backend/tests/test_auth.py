@@ -25,6 +25,50 @@ def login(client: TestClient, username="admin", password=PASSWORD):
     return client.post("/api/v1/auth/login", json={"username": username, "password": password})
 
 
+def register_first_admin(client: TestClient, **overrides):
+    payload = {
+        "username": "first-admin",
+        "email": "first-admin@example.com",
+        "full_name": "First Administrator",
+        "password": "First-Admin-Password-42",
+    }
+    payload.update(overrides)
+    return client.post("/api/v1/auth/register", json=payload)
+
+
+def test_first_admin_registration_is_available_once(client: TestClient) -> None:
+    status = client.get("/api/v1/auth/registration-status")
+    assert status.status_code == 200
+    assert status.json() == {"available": True}
+
+    response = register_first_admin(client)
+    assert response.status_code == 201, response.text
+    assert response.json()["username"] == "first-admin"
+    login_response = login(
+        client,
+        username="first-admin",
+        password="First-Admin-Password-42",
+    )
+    assert login_response.status_code == 200
+
+    status = client.get("/api/v1/auth/registration-status")
+    assert status.json() == {"available": False}
+    assert register_first_admin(client, username="another-admin").status_code == 409
+
+
+def test_first_admin_registration_rejects_weak_password(client: TestClient) -> None:
+    response = register_first_admin(client, password="weak")
+
+    assert response.status_code == 422
+
+
+def test_first_admin_registration_is_closed_if_admin_exists(client: TestClient, admin) -> None:
+    response = register_first_admin(client)
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "admin_exists"
+
+
 def test_login_returns_admin_and_sets_cookies(client: TestClient, admin) -> None:
     response = login(client)
 

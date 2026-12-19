@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -54,7 +55,7 @@ def bootstrap_admin(
 ) -> Admin:
     """Create the first (and normally only) administrator. Refuses to overwrite."""
 
-    if session.scalar(select(Admin).limit(1)) is not None:
+    if not registration_available(session):
         raise ApiError(409, "admin_exists", "An administrator already exists")
     now = datetime.now(UTC)
     admin = Admin(
@@ -64,14 +65,25 @@ def bootstrap_admin(
         full_name=full_name.strip(),
         password_hash=hash_password(password),
         is_active=True,
+        registration_claimed=True,
         failed_login_attempts=0,
         password_changed_at=now,
         created_at=now,
         updated_at=now,
     )
     session.add(admin)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise ApiError(409, "admin_exists", "An administrator already exists") from exc
     return admin
+
+
+def registration_available(session: Session) -> bool:
+    """Return whether the one-time first-administrator setup is still open."""
+
+    return session.scalar(select(Admin.id).limit(1)) is None
 
 
 def authenticate(

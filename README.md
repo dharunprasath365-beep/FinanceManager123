@@ -70,6 +70,8 @@ docker compose up --build
 
 Migration (`alembic upgrade head`) runs automatically in the backend container.
 The backend image downloads and SHA-256 verifies the pinned YuNet and SFace models.
+On a new database, open http://localhost:3000/register to create the first
+administrator. Registration is disabled after that account is created.
 
 ### Running without Docker
 ```bash
