@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 
-const backendUrl = process.env.BACKEND_URL ?? "https://financemanager123.onrender.com";
+const backendUrl = process.env.BACKEND_URL ?? "https://financemanager123-1.onrender.com";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
