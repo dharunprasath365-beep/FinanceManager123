@@ -81,6 +81,15 @@ class Settings(BaseSettings):
             raise ValueError("CORS_ORIGINS must contain at least one origin")
         return ",".join(origins)
 
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _use_psycopg_driver(cls, value: str) -> str:
+        if isinstance(value, str):
+            for scheme in ("postgres://", "postgresql://"):
+                if value.startswith(scheme):
+                    return f"postgresql+psycopg://{value[len(scheme):]}"
+        return value
+
     @model_validator(mode="after")
     def _enforce_production_secrets(self) -> Self:
         if self.is_production:
