@@ -27,7 +27,7 @@ dist/
 # Private encrypted document storage (never commit)
 private-storage/
 backups/
-backend/models/
+models/
 
 # Editors / OS
 .vscode/

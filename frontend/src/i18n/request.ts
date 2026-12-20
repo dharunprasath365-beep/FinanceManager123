@@ -11,6 +11,9 @@ export default getRequestConfig(async () => {
 
   return {
     locale,
+    // Business is India-based (INR, Aadhaar). Pin the time zone so server and
+    // client render identical dates; next-intl otherwise warns about fallback.
+    timeZone: "Asia/Kolkata",
     messages: (await import(`../../messages/${locale}.json`)).default,
   };
 });
