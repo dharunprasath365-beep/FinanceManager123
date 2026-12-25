@@ -11,10 +11,12 @@ from typing import Self
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+_BACKEND_ROOT = Path(__file__).resolve().parents[2]
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=(".env", "../.env"),
+        env_file=_BACKEND_ROOT / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
@@ -41,6 +43,22 @@ class Settings(BaseSettings):
     login_max_attempts: int = Field(default=5, ge=1, le=50)
     login_lockout_minutes: int = Field(default=15, ge=1, le=1440)
     api_rate_limit_per_minute: int = Field(default=300, ge=10, le=10000)
+
+    # Authentication providers. Secrets must be configured in the backend only.
+    frontend_url: str = "http://localhost:3000"
+    admin_bootstrap_secret: str = ""
+    admin_recovery_secret: str = ""
+    otp_ttl_minutes: int = Field(default=10, ge=1, le=30)
+    smtp_host: str = ""
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from_email: str = ""
+    smtp_starttls: bool = True
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    github_client_id: str = ""
+    github_client_secret: str = ""
 
     # Uploaded identity documents and photographs
     max_upload_mb: int = Field(default=10, ge=1, le=50)
@@ -99,6 +117,8 @@ class Settings(BaseSettings):
                 raise ValueError("DATA_ENCRYPTION_KEY is required in production")
             if any(origin.strip() == "*" for origin in self.cors_origins.split(",")):
                 raise ValueError("Wildcard CORS origins are forbidden in production")
+            if not self.smtp_starttls:
+                raise ValueError("SMTP_STARTTLS must be enabled in production")
         return self
 
 

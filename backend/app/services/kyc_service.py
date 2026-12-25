@@ -353,6 +353,7 @@ def decide(
             raise ApiError(422, "reason_required", "A reason is required for this decision")
     verification.status = DECISION_STATUS[decision]
     verification.decision_by = admin_id
+    verification.decision_by_actor_id = admin_id
     verification.decision_at = datetime.now(UTC)
     verification.decision_reason = reason.strip() if reason else None
     verification.updated_at = verification.decision_at

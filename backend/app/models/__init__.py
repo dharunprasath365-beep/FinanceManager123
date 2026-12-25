@@ -3,6 +3,7 @@
 from app.core.database import Base
 from app.models.admin import Admin, AdminSession
 from app.models.audit_log import AuditLog
+from app.models.auth_identity import AdminActorArchive, EmailOtpChallenge, OAuthIdentity, OAuthState
 from app.models.counter import Counter
 from app.models.customer import Customer
 from app.models.customer_photo import CustomerPhoto
@@ -14,7 +15,11 @@ from app.models.transaction import Allocation, Transaction
 
 __all__ = [
     "Admin",
+    "AdminActorArchive",
     "AdminSession",
+    "EmailOtpChallenge",
+    "OAuthIdentity",
+    "OAuthState",
     "AuditLog",
     "Base",
     "Counter",

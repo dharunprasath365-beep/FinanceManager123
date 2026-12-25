@@ -17,8 +17,8 @@ app = FastAPI(
     title="FinanceManager API",
     description=(
         "Private admin-only loan and weekly collection management system. "
-        "All endpoints under /api/v1 require administrator authentication "
-        "(enforced from Stage 2 onward), except health probes."
+        "Business endpoints require an administrator session; only the "
+        "health probe and controlled sign-in/OAuth callback routes are public."
     ),
     version=__version__,
     docs_url="/docs",

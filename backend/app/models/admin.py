@@ -6,7 +6,7 @@ The registration marker enforces the one-time first-administrator setup.
 from datetime import datetime
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, false, text
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, deferred, mapped_column, relationship
 
 from app.core.database import Base
 from app.models.mixins import UUIDPrimaryKeyMixin
@@ -22,6 +22,13 @@ class Admin(UUIDPrimaryKeyMixin, Base):
             postgresql_where=text("registration_claimed IS TRUE"),
             sqlite_where=text("registration_claimed = 1"),
         ),
+        Index(
+            "uq_admins_single_active",
+            "is_active",
+            unique=True,
+            postgresql_where=text("is_active IS TRUE"),
+            sqlite_where=text("is_active = 1"),
+        ),
     )
 
     username: Mapped[str] = mapped_column(String(64), unique=True, index=True)
@@ -35,6 +42,9 @@ class Admin(UUIDPrimaryKeyMixin, Base):
     failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     password_changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    recovery_completed_at: Mapped[datetime | None] = deferred(
+        mapped_column(DateTime(timezone=True), nullable=True)
+    )
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

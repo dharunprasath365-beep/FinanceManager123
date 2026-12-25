@@ -17,12 +17,14 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
+settings = get_settings()
+database_url = settings.database_url
 
 
 def run_migrations_offline() -> None:
     """Render SQL to stdout without connecting (used for review/export)."""
     context.configure(
-        url=get_settings().database_url,
+        url=database_url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -35,7 +37,7 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
     """Apply migrations against the configured PostgreSQL database."""
     connectable = create_engine(
-        get_settings().database_url,
+        database_url,
         poolclass=pool.NullPool,
         future=True,
     )
